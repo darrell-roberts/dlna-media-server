@@ -1,0 +1,20 @@
+# Modify and copy into ~/.config/systemd/user/
+# systemctl --user daemon-reload
+# systemctl --user enable --now dlna-media-server.service
+# Run without being logged in
+# sudo loginctl enable-linger $USER
+# View logs: journalctl --user-unit dlna-media-server
+# View status: systemctl --user status dlna-media-server.service
+[Unit]
+Description=Media Server with UPnP (DLNA)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=%h/.cargo/bin/dlna-media-server
+WorkingDirectory=%h/@@MEDIA_FOLDER@@
+Restart=on-failure
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=default.target

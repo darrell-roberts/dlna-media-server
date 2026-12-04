@@ -1,0 +1,20 @@
+<?xml version="1.0" ?>
+<root xmlns="urn:schemas-upnp-org:device-1-0">
+  <specVersion><major>1</major><minor>0</minor></specVersion>
+  <device>
+    <deviceType>{MEDIA_SERVER}</deviceType>
+    <friendlyName>Media Server on {name}</friendlyName>
+    <manufacturer>dlna-media-server</manufacturer>
+    <modelName>dlna-media-server</modelName>
+    <UDN>uuid:{uuid}</UDN>
+    <serviceList>
+      <service>
+        <serviceType>{CONTENT_DIRECTORY}</serviceType>
+        <serviceId>urn:upnp-org:serviceId:ContentDirectory</serviceId>
+        <SCPDURL>/cd.xml</SCPDURL>
+        <controlURL>/cd/control</controlURL>
+        <eventSubURL>/cd/event</eventSubURL>
+      </service>
+    </serviceList>
+  </device>
+</root>
