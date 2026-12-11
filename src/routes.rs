@@ -86,7 +86,6 @@ pub async fn device_desc(State(state): State<Arc<AppState>>) -> Response {
 
 /// `/media/:id` endpoint
 /// Serves the requested media file for playback by the client.
-#[axum::debug_handler]
 pub async fn media(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
