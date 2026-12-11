@@ -1,14 +1,16 @@
 //! XML utility functions
+use std::borrow::Cow;
+
 use axum::{
     http::header,
     response::{IntoResponse, Response},
 };
 
 /// Create a `text/xml` response with the given xml body.
-pub fn xml(body: String) -> Response {
+pub fn xml(body: impl Into<Cow<'static, str>>) -> Response {
     (
         [(header::CONTENT_TYPE, "text/xml; charset=\"utf-8\"")],
-        body,
+        body.into(),
     )
         .into_response()
 }
@@ -21,7 +23,7 @@ pub fn esc(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// Extract tag value from xml document
+/// Extract tag value from xml element name.
 pub fn tag<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
     let open = format!("<{name}>");
     let start = xml.find(&open)? + open.len();

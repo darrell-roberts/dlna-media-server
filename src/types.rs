@@ -29,11 +29,11 @@ impl Kind {
     }
 }
 
-/// A node's index in `AppState::nodes` is its ContentDirectory object ID. Node 0 is the root.
+/// A media container or file with meta-data.
 #[derive(Debug)]
 pub struct Node {
     /// Node id.
-    pub id: usize,
+    pub id: u16,
     /// Node path.
     pub path: PathBuf,
     /// Parent path
@@ -45,9 +45,9 @@ pub struct Node {
 }
 
 impl Node {
-    pub fn as_didl_item(&self, state: &AppState) -> String {
-        // let id = self.id.to_string();
-        let parent_id = self
+    /// This node as a `<DIDL-Lite>` `<item>` or `<container>` XML element.
+    pub fn as_didl_element(&self, state: &AppState) -> String {
+        let parent_id: i32 = self
             .parent_path
             .as_ref()
             .and_then(|p| {
@@ -56,9 +56,9 @@ impl Node {
                     .read()
                     .unwrap()
                     .by_path(p)
-                    .map(|node| node.id.to_string())
+                    .map(|node| i32::from(node.id))
             })
-            .unwrap_or("-1".to_string());
+            .unwrap_or(-1);
 
         match &self.kind {
             Kind::Container { children } => {
@@ -100,7 +100,7 @@ pub struct NodeStore {
     /// Maps path to index in `nodes`.
     path_node: HashMap<PathBuf, usize>,
     /// Maps assigned id to index in `nodes`.
-    id_node: HashMap<usize, usize>,
+    id_node: HashMap<u16, usize>,
 }
 
 /// Node store builder.
@@ -212,7 +212,7 @@ impl NodeStore {
     }
 
     /// Look-up node by id.
-    pub fn by_id(&self, id: usize) -> Option<&Node> {
+    pub fn by_id(&self, id: u16) -> Option<&Node> {
         let index = self.id_node.get(&id)?;
         self.nodes.get(*index)
     }

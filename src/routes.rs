@@ -1,5 +1,5 @@
 //! Route handler functions
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 use crate::{
     AppState, CONTENT_DIRECTORY, MEDIA_SERVER,
@@ -26,22 +26,21 @@ pub async fn control(
 ) -> Result<Response, HandlerError> {
     let action = headers
         .get("soapaction")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim_matches('"').split('#').nth(1))
-        .context("Invalid soap action for control")?
-        .to_string();
+        .and_then(|action| action.to_str().ok())
+        .and_then(|action| action.trim_matches('"').split('#').nth(1))
+        .context("Invalid soap action for control")?;
 
-    let action_response = match action.as_str() {
+    let action_response: Cow<'_, str> = match action {
         "Browse" => {
             let object_id = tag(&body, "ObjectID")
-                .and_then(|id| id.parse::<usize>().ok())
+                .and_then(|id| id.parse::<u16>().ok())
                 .unwrap_or(0);
             let flag = tag(&body, "BrowseFlag").unwrap_or("BrowseDirectChildren");
             let start = tag(&body, "StartingIndex")
-                .and_then(|v| v.parse().ok())
+                .and_then(|starting_index| starting_index.parse().ok())
                 .unwrap_or(0);
             let count = tag(&body, "RequestedCount")
-                .and_then(|v| v.parse().ok())
+                .and_then(|requested_count| requested_count.parse().ok())
                 .unwrap_or(0);
             let Browse {
                 number_returned,
@@ -53,9 +52,12 @@ pub async fn control(
                  <TotalMatches>{total_matches}</TotalMatches><UpdateID>1</UpdateID>",
                 esc(&didl)
             )
+            .into()
         }
         "GetSystemUpdateID" => "<Id>1</Id>".into(),
+        // No search capabilities yet.
         "GetSearchCapabilities" => "<SearchCaps></SearchCaps>".into(),
+        // No sort capabilities yet.
         "GetSortCapabilities" => "<SortCaps></SortCaps>".into(),
         action => {
             eprintln!("Unsupported control action: {action}");
@@ -88,10 +90,9 @@ pub async fn device_desc(State(state): State<Arc<AppState>>) -> Response {
 /// Serves the requested media file for playback by the client.
 pub async fn media(
     State(state): State<Arc<AppState>>,
-    Path(id): Path<String>,
+    Path(id): Path<u16>,
     req: Request<Body>,
 ) -> Result<Response, HandlerError> {
-    let id = id.parse::<usize>().context("Invalid media id")?;
     let path = state
         .nodes
         .read()
@@ -109,7 +110,7 @@ pub async fn media(
 
 /// `/cd.xml` endpoint
 pub async fn scpd() -> impl IntoResponse {
-    xml(SCPD.to_string())
+    xml(include_str!("../xml_template/scpd.xml"))
 }
 
 // ----- Utility functions. ---------------------------------------------------
@@ -124,7 +125,7 @@ struct Browse {
     pub didl: String,
 }
 
-fn browse(state: &AppState, object_id: usize, flag: &str, start: usize, count: usize) -> Browse {
+fn browse(state: &AppState, object_id: u16, flag: &str, start: usize, count: usize) -> Browse {
     let nodes = state.nodes.read().unwrap();
 
     let Some(node) = nodes.by_id(object_id) else {
@@ -153,7 +154,7 @@ fn browse(state: &AppState, object_id: usize, flag: &str, start: usize, count: u
     let mut items = String::new();
     let mut number_returned = 0;
     for &node in nodes.iter().skip(start).take(take) {
-        items.push_str(&node.as_didl_item(state));
+        items.push_str(&node.as_didl_element(state));
         number_returned += 1;
     }
     Browse {
@@ -162,7 +163,3 @@ fn browse(state: &AppState, object_id: usize, flag: &str, start: usize, count: u
         total_matches,
     }
 }
-
-/// Service control protocol description
-#[rustfmt::skip]
-static SCPD: &str = include_str!("../xml_template/scpd.xml");

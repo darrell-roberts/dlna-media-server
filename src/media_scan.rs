@@ -73,7 +73,7 @@ pub fn scan(root: &Path) -> NodeStore {
 fn mk_media_node(
     dir_entry: &DirEntry,
     parent: &Path,
-    next_id: &mut impl FnMut() -> usize,
+    next_id: &mut impl FnMut() -> u16,
 ) -> Option<Node> {
     let mime = mime_guess::from_path(dir_entry.path())
         .first()
