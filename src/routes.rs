@@ -4,7 +4,7 @@ use std::{borrow::Cow, sync::Arc};
 use crate::{
     AppState, CONTENT_DIRECTORY, MEDIA_SERVER,
     error::HandlerError,
-    types::Kind,
+    types::{Kind, NodeId},
     util::{esc, tag, xml},
 };
 use anyhow::Context as _;
@@ -33,8 +33,8 @@ pub async fn control(
     let action_response: Cow<'_, str> = match action {
         "Browse" => {
             let object_id = tag(&body, "ObjectID")
-                .and_then(|id| id.parse::<u16>().ok())
-                .unwrap_or(0);
+                .map(NodeId::from)
+                .unwrap_or(NodeId::root());
             let flag = tag(&body, "BrowseFlag").unwrap_or("BrowseDirectChildren");
             let start = tag(&body, "StartingIndex")
                 .and_then(|starting_index| starting_index.parse().ok())
@@ -46,7 +46,7 @@ pub async fn control(
                 number_returned,
                 total_matches,
                 didl,
-            } = browse(&state, object_id, flag, start, count);
+            } = browse(&state, &object_id, flag, start, count);
             format!(
                 "<Result>{}</Result><NumberReturned>{number_returned}</NumberReturned>\
                  <TotalMatches>{total_matches}</TotalMatches><UpdateID>1</UpdateID>",
@@ -90,14 +90,14 @@ pub async fn device_desc(State(state): State<Arc<AppState>>) -> Response {
 /// Serves the requested media file for playback by the client.
 pub async fn media(
     State(state): State<Arc<AppState>>,
-    Path(id): Path<u16>,
+    Path(id): Path<NodeId>,
     req: Request<Body>,
 ) -> Result<Response, HandlerError> {
     let path = state
         .nodes
         .read()
         .unwrap()
-        .by_id(id)
+        .by_id(&id)
         .map(|node| node.path.to_path_buf());
     Ok(match path {
         Some(path) => ServeFile::new(path).oneshot(req).await?.into_response(),
@@ -125,7 +125,7 @@ struct Browse {
     pub didl: String,
 }
 
-fn browse(state: &AppState, object_id: u16, flag: &str, start: usize, count: usize) -> Browse {
+fn browse(state: &AppState, object_id: &NodeId, flag: &str, start: usize, count: usize) -> Browse {
     let nodes = state.nodes.read().unwrap();
 
     let Some(node) = nodes.by_id(object_id) else {

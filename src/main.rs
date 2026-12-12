@@ -81,7 +81,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/cd.xml", get(scpd))
         .route("/cd/control", post(control))
         .route("/cd/event", axum::routing::any(|| async { StatusCode::OK }))
-        .route("/media/:id", get(media))
+        .route("/media/{id}", get(media))
         .layer(CompressionLayer::new())
         .with_state(state);
 

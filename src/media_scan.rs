@@ -7,7 +7,7 @@ use std::{
 
 use crate::{
     AppState,
-    types::{Kind, Node, NodeStore},
+    types::{Kind, Node, NodeId, NodeStore},
 };
 use notify::{EventKind, RecursiveMode, Watcher};
 use notify_debouncer_full::{DebounceEventResult, Debouncer, NoCache, new_debouncer};
@@ -15,17 +15,10 @@ use walkdir::{DirEntry, WalkDir};
 
 /// Build the node store from the given path.
 pub fn scan(root: &Path) -> NodeStore {
-    let mut id = 0;
-    // Assign the current id and increment.
-    let mut next_id = || {
-        id += 1;
-        id - 1
-    };
-
     let mut node_store_builder = NodeStore::builder();
 
     node_store_builder.insert(Node {
-        id: next_id(),
+        id: NodeId::root(),
         path: root.to_owned(),
         parent_path: None,
         title: "Media".into(),
@@ -42,16 +35,18 @@ pub fn scan(root: &Path) -> NodeStore {
             continue;
         };
 
+        let path = dir_entry.path();
+
         let node = if dir_entry.file_type().is_dir() {
             Node {
-                id: next_id(),
-                path: dir_entry.path().to_path_buf(),
+                id: NodeId::new(path),
+                path: path.to_path_buf(),
                 parent_path: Some(parent.to_path_buf()),
                 title: dir_entry.file_name().to_string_lossy().into_owned(),
                 kind: Kind::empty_container(),
             }
         } else if dir_entry.file_type().is_file() {
-            match mk_media_node(&dir_entry, parent, &mut next_id) {
+            match mk_media_node(&dir_entry, parent) {
                 Some(node) => node,
                 None => continue,
             }
@@ -70,11 +65,7 @@ pub fn scan(root: &Path) -> NodeStore {
 /// * audio
 /// * video
 /// * image
-fn mk_media_node(
-    dir_entry: &DirEntry,
-    parent: &Path,
-    next_id: &mut impl FnMut() -> u16,
-) -> Option<Node> {
+fn mk_media_node(dir_entry: &DirEntry, parent: &Path) -> Option<Node> {
     let mime = mime_guess::from_path(dir_entry.path())
         .first()
         .map(|m| m.to_string())?;
@@ -84,10 +75,11 @@ fn mk_media_node(
     }
 
     let file_size = dir_entry.metadata().ok()?.len();
+    let path = dir_entry.path();
 
     Some(Node {
-        id: next_id(),
-        path: dir_entry.path().to_path_buf(),
+        id: NodeId::new(path),
+        path: path.to_path_buf(),
         parent_path: Some(parent.to_path_buf()),
         title: dir_entry
             .path()
