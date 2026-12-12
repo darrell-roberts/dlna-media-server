@@ -22,12 +22,12 @@ static SSDP_ADDR: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
 
 /// Advertise our media service on the local area network.
 pub async fn ssdp(state: Arc<AppState>) -> std::io::Result<()> {
-    let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
-    sock.set_reuse_address(true)?;
-    sock.bind(&SocketAddr::from((Ipv4Addr::UNSPECIFIED, SSDP_PORT)).into())?;
-    sock.join_multicast_v4(&SSDP_ADDR, &state.ip)?;
-    sock.set_nonblocking(true)?;
-    let sock = UdpSocket::from_std(sock.into())?;
+    let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+    socket.set_reuse_address(true)?;
+    socket.bind(&SocketAddr::from((Ipv4Addr::UNSPECIFIED, SSDP_PORT)).into())?;
+    socket.join_multicast_v4(&SSDP_ADDR, &state.ip)?;
+    socket.set_nonblocking(true)?;
+    let udp_socket = UdpSocket::from_std(socket.into())?;
 
     let location = format!("http://{}:{HTTP_PORT}/desc.xml", state.ip);
     let targets: [Cow<_>; 4] = [
@@ -59,11 +59,11 @@ pub async fn ssdp(state: Arc<AppState>) -> std::io::Result<()> {
                          USN: {}\r\n\
                          BOOTID.UPNP.ORG: {bootid}\r\n\
                          CONFIGID.UPNP.ORG: 1\r\n\r\n", usn(target, &state));
-                    let _ = sock.send_to(msg.as_bytes(), (SSDP_ADDR, SSDP_PORT)).await;
+                    let _ = udp_socket.send_to(msg.as_bytes(), (SSDP_ADDR, SSDP_PORT)).await;
                 }
             }
             // Respond to control point search.
-            Ok((n, from)) = sock.recv_from(&mut buf) => {
+            Ok((n, from)) = udp_socket.recv_from(&mut buf) => {
                 let bytes = &buf[..n];
                 if !bytes.starts_with(b"M-SEARCH") { continue; }
                 let req = String::from_utf8_lossy(bytes);
@@ -79,7 +79,7 @@ pub async fn ssdp(state: Arc<AppState>) -> std::io::Result<()> {
                          USN: {}\r\n\
                          BOOTID.UPNP.ORG: {bootid}\r\n\
                          CONFIGID.UPNP.ORG: 1\r\n\r\n", usn(target, &state));
-                    let _ = sock.send_to(msg.as_bytes(), from).await;
+                    let _ = udp_socket.send_to(msg.as_bytes(), from).await;
                 }
             }
         }
