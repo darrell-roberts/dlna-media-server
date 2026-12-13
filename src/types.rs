@@ -1,12 +1,12 @@
 //! Media types
 use std::{
-    borrow::Cow,
     collections::{HashMap, HashSet},
-    ops::Deref,
+    fmt::Display,
     path::{Path, PathBuf},
 };
 
 use crate::{AppState, HTTP_PORT, util::esc};
+use anyhow::Context as _;
 use serde::Deserialize;
 
 /// Node kind.
@@ -32,13 +32,18 @@ impl Kind {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Hash, Deserialize)]
-pub struct NodeId(Cow<'static, str>);
+/// Object id for Node.
+///
+/// A hashed integer from the file path expressed as
+/// 16 hexadecimal characters when serialized.
+#[derive(Debug, PartialEq, Eq, Clone, Hash, Deserialize, Copy)]
+#[serde(try_from = "&str")]
+pub struct NodeId(u64);
 
 impl NodeId {
     /// The canonical id for the top level node.
     pub fn root() -> Self {
-        NodeId("0".into())
+        NodeId(0)
     }
 
     /// Create a stable id using the Fowler-Noll-Vo hash function
@@ -48,27 +53,41 @@ impl NodeId {
             hash ^= byte as u64;
             hash = hash.wrapping_mul(0x100000001b3);
         }
-        Self(format!("{hash:016x}").into())
+        Self(hash)
     }
 }
 
-impl From<&str> for NodeId {
-    fn from(value: &str) -> Self {
-        Self(value.to_owned().into())
+/// Allow formatting an optional `NodeId` where the `None`
+/// case results in a `-1` an signed int where internally
+/// node id is an unsigned 64 bit integer.
+#[derive(Clone, Copy)]
+enum MaybeNodeId {
+    Some(NodeId),
+    None,
+}
+
+impl Display for MaybeNodeId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            MaybeNodeId::Some(node_id) => write!(f, "{node_id}"),
+            MaybeNodeId::None => f.write_str("-1"),
+        }
     }
 }
 
-impl Deref for NodeId {
-    type Target = str;
+impl TryFrom<&str> for NodeId {
+    type Error = anyhow::Error;
 
-    fn deref(&self) -> &Self::Target {
-        self.0.as_ref()
+    fn try_from(value: &str) -> anyhow::Result<Self> {
+        Ok(Self(
+            u64::from_str_radix(value, 16).context("Invalid NodeId")?,
+        ))
     }
 }
 
 impl std::fmt::Display for NodeId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
+        write!(f, "{:016x}", self.0)
     }
 }
 
@@ -90,21 +109,25 @@ pub struct Node {
 impl Node {
     /// This node as a `<DIDL-Lite>` `<item>` or `<container>` XML element.
     pub fn as_didl_element(&self, state: &AppState) -> String {
-        let parent_id = self.parent_path.as_ref().and_then(|p| {
-            state
-                .nodes
-                .read()
-                .unwrap()
-                .by_path(p)
-                .map(|node| node.id.to_string())
-        });
+        let parent_id = self
+            .parent_path
+            .as_ref()
+            .and_then(|parent_path| {
+                state
+                    .nodes
+                    .read()
+                    .unwrap()
+                    .by_path(parent_path)
+                    .map(|node| MaybeNodeId::Some(node.id))
+            })
+            .unwrap_or(MaybeNodeId::None);
 
         match &self.kind {
             Kind::Container { children } => {
                 format!(
                     include_str!("../xml_template/container.xml"),
                     id = self.id,
-                    parent_id = parent_id.as_deref().unwrap_or("-1"),
+                    parent_id = parent_id,
                     count = children.len(),
                     title = esc(&self.title)
                 )
@@ -118,7 +141,7 @@ impl Node {
                 format!(
                     include_str!("../xml_template/item.xml"),
                     id = self.id,
-                    parent_id = parent_id.as_deref().unwrap_or("-1"),
+                    parent_id = parent_id,
                     title = esc(&self.title),
                     class = class,
                     mime = mime,
@@ -151,7 +174,7 @@ pub struct Builder {
 impl Builder {
     /// Insert a node into the store.
     pub fn insert(&mut self, node: Node) {
-        let id = node.id.clone();
+        let id = node.id;
         let path = node.path.clone();
         let parent_path = node.parent_path.clone();
 
@@ -185,7 +208,7 @@ impl Builder {
         let total_nodes_before = nodes.len();
         // Remove empty folders
         nodes.retain(|node| match &node.kind {
-            Kind::Container { children } => !children.is_empty() || node.id.deref() == "0",
+            Kind::Container { children } => !children.is_empty() || node.id.0 == 0,
             Kind::Media { .. } => true,
         });
 
@@ -226,7 +249,7 @@ impl Builder {
 
             for (index, node) in nodes.iter().enumerate() {
                 self.node_store.path_node.insert(node.path.clone(), index);
-                self.node_store.id_node.insert(node.id.clone(), index);
+                self.node_store.id_node.insert(node.id, index);
             }
         }
     }

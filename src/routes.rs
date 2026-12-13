@@ -32,9 +32,10 @@ pub async fn control(
 
     let action_response: Cow<'_, str> = match action {
         "Browse" => {
-            let object_id = tag(&body, "ObjectID")
-                .map(NodeId::from)
-                .unwrap_or(NodeId::root());
+            let object_id = match tag(&body, "ObjectID") {
+                Some(value) => NodeId::try_from(value)?,
+                None => NodeId::root(),
+            };
             let flag = tag(&body, "BrowseFlag").unwrap_or("BrowseDirectChildren");
             let start = tag(&body, "StartingIndex")
                 .and_then(|starting_index| starting_index.parse().ok())
