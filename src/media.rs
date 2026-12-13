@@ -2,7 +2,7 @@
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use crate::{
@@ -15,6 +15,7 @@ use walkdir::{DirEntry, WalkDir};
 
 /// Build the node store from the given path.
 pub fn scan(root: &Path) -> NodeStore {
+    let start = Instant::now();
     let mut node_store_builder = NodeStore::builder();
 
     node_store_builder.insert(Node {
@@ -57,7 +58,18 @@ pub fn scan(root: &Path) -> NodeStore {
         node_store_builder.insert(node);
     }
 
-    node_store_builder.build()
+    let store = node_store_builder.build();
+    println!("NodeStore built in {}", friendly_duration(start.elapsed()));
+    store
+}
+
+fn friendly_duration(duration: Duration) -> String {
+    match (duration.as_secs(), duration.as_millis()) {
+        (secs @ 60.., _) => format!("{} min", secs / 60),
+        (secs @ 1..=59, _) => format!("{secs} s"),
+        (0, ms @ 1..) => format!("{ms} ms"),
+        (0, 0) => format!("{} µs", duration.as_micros()),
+    }
 }
 
 /// Create a multi-media content item with its meta-data. Only valid
