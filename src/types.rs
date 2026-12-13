@@ -48,12 +48,17 @@ impl NodeId {
 
     /// Create a stable id using the Fowler-Noll-Vo hash function
     pub fn new(rel: &Path) -> Self {
-        let mut hash: u64 = 0xcbf29ce484222325;
-        for byte in rel.to_string_lossy().replace('\\', "/").bytes() {
-            hash ^= byte as u64;
-            hash = hash.wrapping_mul(0x100000001b3);
-        }
-        Self(hash)
+        const FNV_OFFSET: u64 = 0xcbf29ce484222325;
+        const FNV_PRIME: u64 = 0x100000001b3;
+
+        Self(
+            rel.to_string_lossy()
+                .bytes()
+                .map(|byte| if byte == b'\\' { b'/' } else { byte })
+                .fold(FNV_OFFSET, |hash, byte| {
+                    (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME)
+                }),
+        )
     }
 }
 
