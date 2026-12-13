@@ -32,27 +32,9 @@ pub fn scan(root: &Path) -> NodeStore {
         .into_iter()
         .filter_map(Result::ok)
     {
-        let Some(parent) = dir_entry.path().parent() else {
-            continue;
-        };
-
-        let path = dir_entry.path();
-
-        let node = if dir_entry.file_type().is_dir() {
-            Node {
-                id: NodeId::new(path),
-                path: path.to_path_buf(),
-                parent_path: Some(parent.to_path_buf()),
-                title: dir_entry.file_name().to_string_lossy().into_owned(),
-                kind: Kind::empty_container(),
-            }
-        } else if dir_entry.file_type().is_file() {
-            match mk_media_node(&dir_entry, parent) {
-                Some(node) => node,
-                None => continue,
-            }
-        } else {
-            continue;
+        let node = match Node::new(&dir_entry) {
+            Some(node) => node,
+            None => continue,
         };
 
         node_store_builder.insert(node);
@@ -72,35 +54,61 @@ fn friendly_duration(duration: Duration) -> String {
     }
 }
 
-/// Create a multi-media content item with its meta-data. Only valid
-/// media files are created based on their mime type.
-/// * audio
-/// * video
-/// * image
-fn mk_media_node(dir_entry: &DirEntry, parent: &Path) -> Option<Node> {
-    let mime = mime_guess::from_path(dir_entry.path())
-        .first()
-        .map(|m| m.to_string())?;
-
-    if !(mime.starts_with("video/") || mime.starts_with("audio/") || mime.starts_with("image/")) {
-        return None;
+impl Node {
+    /// Create a new node from the directory entry.
+    fn new(dir_entry: &DirEntry) -> Option<Self> {
+        let parent = dir_entry.path().parent()?;
+        if dir_entry.file_type().is_dir() {
+            Some(Self::new_container(dir_entry, parent))
+        } else if dir_entry.file_type().is_file() {
+            Self::new_media(dir_entry, parent)
+        } else {
+            None
+        }
     }
 
-    let file_size = dir_entry.metadata().ok()?.len();
-    let path = dir_entry.path();
+    /// Create a container node.
+    fn new_container(dir_entry: &DirEntry, parent: &Path) -> Self {
+        Node {
+            id: NodeId::new(dir_entry.path()),
+            path: dir_entry.path().to_path_buf(),
+            parent_path: Some(parent.to_path_buf()),
+            title: dir_entry.file_name().to_string_lossy().into_owned(),
+            kind: Kind::empty_container(),
+        }
+    }
 
-    Some(Node {
-        id: NodeId::new(path),
-        path: path.to_path_buf(),
-        parent_path: Some(parent.to_path_buf()),
-        title: dir_entry
-            .path()
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned(),
-        kind: Kind::media(mime, file_size),
-    })
+    /// Create a multi-media content item with its meta-data. Only valid
+    /// media files are created based on their mime type.
+    /// * audio
+    /// * video
+    /// * image
+    fn new_media(dir_entry: &DirEntry, parent: &Path) -> Option<Self> {
+        let mime = mime_guess::from_path(dir_entry.path())
+            .first()
+            .map(|m| m.to_string())?;
+
+        if !(mime.starts_with("video/") || mime.starts_with("audio/") || mime.starts_with("image/"))
+        {
+            return None;
+        }
+
+        let file_size = dir_entry.metadata().ok()?.len();
+        let path = dir_entry.path();
+
+        Some(Node {
+            id: NodeId::new(path),
+            path: path.to_path_buf(),
+            parent_path: Some(parent.to_path_buf()),
+            title: dir_entry
+                .path()
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            kind: Kind::media(mime, file_size),
+        })
+    }
 }
 
 /// Watch for file changes under the shared media folder. Rebuild
