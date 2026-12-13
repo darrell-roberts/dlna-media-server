@@ -24,12 +24,12 @@ use ssdp::ssdp;
 use tower_http::compression::CompressionLayer;
 use uuid::Uuid;
 
-use media_scan::{scan, watch};
+use media::{scan, watch};
 use routes::{control, device_desc, media, scpd};
 use types::NodeStore;
 
 mod error;
-mod media_scan;
+mod media;
 mod routes;
 mod ssdp;
 mod types;

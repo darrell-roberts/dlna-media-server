@@ -108,7 +108,7 @@ pub struct Node {
 
 impl Node {
     /// This node as a `<DIDL-Lite>` `<item>` or `<container>` XML element.
-    pub fn as_didl_element(&self, state: &AppState) -> String {
+    pub fn to_didl_element(&self, state: &AppState) -> String {
         let parent_id = self
             .parent_path
             .as_ref()

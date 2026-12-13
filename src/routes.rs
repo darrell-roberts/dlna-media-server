@@ -43,17 +43,7 @@ pub async fn control(
             let count = tag(&body, "RequestedCount")
                 .and_then(|requested_count| requested_count.parse().ok())
                 .unwrap_or(0);
-            let Browse {
-                number_returned,
-                total_matches,
-                didl,
-            } = browse(&state, &object_id, flag, start, count);
-            format!(
-                "<Result>{}</Result><NumberReturned>{number_returned}</NumberReturned>\
-                 <TotalMatches>{total_matches}</TotalMatches><UpdateID>1</UpdateID>",
-                esc(&didl)
-            )
-            .into()
+            browse(&state, &object_id, flag, start, count).into()
         }
         "GetSystemUpdateID" => "<Id>1</Id>".into(),
         // No search capabilities yet.
@@ -116,26 +106,17 @@ pub async fn scpd() -> impl IntoResponse {
 
 // ----- Utility functions. ---------------------------------------------------
 
-/// Browse items
-struct Browse {
-    /// Number of items returned.
-    pub number_returned: usize,
-    /// Total matches.
-    pub total_matches: usize,
-    /// Digital item declaration language tag.
-    pub didl: String,
-}
-
-fn browse(state: &AppState, object_id: &NodeId, flag: &str, start: usize, count: usize) -> Browse {
+fn browse(state: &AppState, object_id: &NodeId, flag: &str, start: usize, count: usize) -> String {
     let nodes = state.nodes.read().unwrap();
 
     let Some(node) = nodes.by_id(object_id) else {
         eprintln!("Could not find node for object id: {object_id}");
-        return Browse {
-            didl: format!(include_str!("../xml_template/browse.xml"), items = ""),
-            number_returned: 0,
-            total_matches: 0,
-        };
+        return format!(
+            include_str!("../xml_template/browse.xml"),
+            didl_lite = "",
+            number_returned = 0,
+            total_matches = 0
+        );
     };
 
     let nodes = if flag == "BrowseMetadata" {
@@ -155,12 +136,17 @@ fn browse(state: &AppState, object_id: &NodeId, flag: &str, start: usize, count:
     let mut items = String::new();
     let mut number_returned = 0;
     for &node in nodes.iter().skip(start).take(take) {
-        items.push_str(&node.as_didl_element(state));
+        items.push_str(&node.to_didl_element(state));
         number_returned += 1;
     }
-    Browse {
-        didl: format!(include_str!("../xml_template/browse.xml"), items = items),
-        number_returned,
-        total_matches,
-    }
+    format!(
+        include_str!("../xml_template/browse.xml"),
+        // This is escaped XML inside the <Result> tag.
+        didl_lite = esc(&format!(
+            include_str!("../xml_template/didl-lite.xml"),
+            items = items
+        )),
+        number_returned = number_returned,
+        total_matches = total_matches
+    )
 }
