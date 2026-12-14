@@ -46,15 +46,16 @@ impl NodeId {
         NodeId(0)
     }
 
-    /// Create a stable id using the Fowler-Noll-Vo hash function
-    pub fn new(rel: &Path) -> Self {
+    /// Create a stable id using the Fowler-Noll-Vo hash function.
+    ///
+    /// See [FNV-1A](https://en.wikipedia.org/wiki/Fowler%E2%80%93Noll%E2%80%93Vo_hash_function)
+    pub fn new(path: &Path) -> Self {
         const FNV_OFFSET: u64 = 0xcbf29ce484222325;
         const FNV_PRIME: u64 = 0x100000001b3;
 
         Self(
-            rel.to_string_lossy()
+            path.to_string_lossy()
                 .bytes()
-                .map(|byte| if byte == b'\\' { b'/' } else { byte })
                 .fold(FNV_OFFSET, |hash, byte| {
                     (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME)
                 }),
@@ -92,7 +93,7 @@ impl TryFrom<&str> for NodeId {
 
 impl std::fmt::Display for NodeId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{:016x}", self.0)
+        write!(f, "{:x}", self.0)
     }
 }
 
