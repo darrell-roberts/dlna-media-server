@@ -1,6 +1,6 @@
 # DLNA UPnP Media Server
 
-A simple linux media server that serves media files over your lan network using UPnP and Simple Service Discovery Protocol (SSPD).
+A simple Linux media server that serves media files over your IPv4 LAN using UPnP and Simple Service Discovery Protocol (SSPD).
 
 # Install
 

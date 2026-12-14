@@ -19,6 +19,8 @@ use tower_http::services::ServeFile;
 
 /// `/cd/control` endpoint handler.
 /// Content directory browse requests.
+///
+/// [`<DIDL-Lite>` schema](https://upnp.org/schemas/av/didl-lite-v2.xsd)
 pub async fn control(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -142,6 +144,8 @@ fn browse(state: &AppState, object_id: &NodeId, flag: &str, start: usize, count:
     format!(
         include_str!("../xml_template/browse.xml"),
         // This is escaped XML inside the <Result> tag.
+        // The <DIDL-LIte> tag is not part of the SOAP
+        // message but rather payload text.
         didl_lite = esc(&format!(
             include_str!("../xml_template/didl-lite.xml"),
             items = items
